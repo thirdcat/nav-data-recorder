@@ -1,6 +1,6 @@
 # Metric scale과 photorealistic 3DGS 재구성 실행 계획
 
-작성: **2026-09-08** / 최종 갱신: **2026-09-16**
+작성: **2026-09-08** / 최종 갱신: **2026-12-18**
 
 이 문서는 LiDAR·wide/ultra-wide 카메라·IMU·Pi3X를 이용한 재구성 연구의
 **현재 계획, 진행 상태, 판단 근거를 관리하는 기준 문서**다.
@@ -929,6 +929,7 @@ R2/R3의 효과를 보기 전에는 ICP rate fusion 재튜닝, 새 pose foundati
 | 2026-09-09 | O1/F1/F2/G1 완료 | 22구간 관측 민감도, 6세션 평가 사진 제외 Pi3X 재추론, 2세션×2포즈 GS 4000-step 대조를 완료했다. O1 통과 4/22, 사진 holdout 공동 기준 0/6, GS 외관 예비 기준 0/2였다. 깊이 일관성 개선과 외관 개선이 함께 나타나지 않았다. | 기존 줄자 독립 길이 검사, 회전/translation 제약별 ablation, 고정 기하에서 영상 형성 오차 분리. BA 기본 채택 보류 유지 |
 | 2026-09-09 | 사용자가 전체 목표 재확인 | 멀티 카메라로 유효 영상을 최대한 확보하고 센서 기반 SLAM과 Pi3X를 융합해 per-image pose를 개선하며, PSNR·metric scale과 가능한 collision mesh를 함께 목표로 명시했다. | 전체 경로를 기준으로 실험 우선순위를 판단하고 R7 mesh 보조 목표 추가. 현재 BA 결과를 전체 융합 경로의 최종 판정으로 확대하지 않음 |
 | 2026-09-16 | 최종 용도를 real2sim 스캐너로 확인, LiteReality-Agent 분석 반영 | 이전 판단: collision mesh 는 보조 목표, 순서는 R3 BA 판별 → 외관 분리 → 확대. 변경: 산출물은 시뮬레이터 환경(mesh + 3DGS, 한 좌표계)이고 같은 목표의 LiteReality-Agent 가 물리·의미 층을 이미 갖고 있어 R7 을 제3축으로 승격, "두 층이 우리 캡처에 붙는가"(S1~S3)를 1순위로. R7 은 BA 와 독립이라 R3 앞에 둔다. UW 는 RoomPlan·ARKit 층에 못 들어가므로 외관 층 전용으로 표기. | §1.6 표 순서대로: 커밋 → 포맷 변환기 → RoomPlan 공존 측정 → 저쪽 파이프라인 end-to-end → 줄자 길이 검사. R3 ablation·외관 분리는 유지하되 뒤로 |
+| 2026-12-18 | 코드 검토에서 나온 도구 수정 (실험 아님) | 이전 상태: `depth_odometry --imu` 가 `userAcceleration` 을 부호 그대로 예측에 더했고(반작용이라 반대 방향), video 세션의 depth K 를 `2·cx` 에서 복원했고, `export_3dgs --derived-poses` 는 프레임 번호만 맞으면 다른 렌즈·세션의 궤적을 받았다. 변경: 부호를 뒤집고 known-answer 테스트를 붙임, 해상도는 manifest 의 video 크기에서만 읽음, derived 궤적도 `load_trajectory` 의 timestamp 소유권 검사를 거침. `read_session` 은 파일 중간의 깨진 행을 경고함. `tools/` self-test 를 도는 Linux CI 추가. 확인만 하고 안 바꾼 것: DN-Splatter 마스크의 JPEG 링잉은 `write_depth` 가 같은 confidence 로 depth 를 0 으로 만들어 무해하고, 로더가 `*.jpg` 만 읽으므로 PNG 로 바꾸면 안 된다. | POSE.md 의 `--imu` 2세션 표는 틀린 부호로 잰 값 — 재실행 전에는 IMU 예측의 판정으로 읽지 않는다. 미해결로 남긴 것: back-projection 반 픽셀 규약 불일치(`depth_points` 정수 u vs 렌더러 u+0.5), `tools/`→`eval/` import(`_poseless`, `uw_field_angle_transfer`), `ar.interruptionEnded` 를 안 나누는 `align_sessions`·`depth_odometry` — 셋 다 기존 수치를 움직일 수 있어 데이터로 크기를 잰 뒤 고친다 |
 
 ## 10. 설계 참고
 
