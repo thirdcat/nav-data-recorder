@@ -4,11 +4,11 @@ A pinhole lens at its logged field of view gives one scale everywhere. A raw
 one does not, and the trend with radius is the distortion the PINHOLE
 declaration is ignoring.
 """
-import math, sys
+import math, os, sys
 from pathlib import Path
 import cv2, numpy as np
 
-R = Path("/home/myeongcheol/uv_workspace/nav-data-recorder")
+R = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(R/"eval"), str(R/"tools")]
 import wide_fov_probe as W
 
@@ -87,7 +87,8 @@ def profile(sess_dir, n=40, equalize=False, label=""):
 print("CONTROL: an ultra-wide frame against itself downscaled — no lens difference,")
 print("         so the profile must be flat.")
 sess = Path(sys.argv[1] if len(sys.argv) > 1 else
-            str(list(Path.home().glob("nav_data/*d06152"))[0]))
+            str(list(Path(os.environ.get("NAV_DATA", Path.home() / "nav_data"))
+                     .glob("*d06152"))[0]))
 uw = W.rows(sess / "frames.jsonl")
 img = cv2.imread(str(sess / uw[len(uw)//2]["file"]), cv2.IMREAD_GRAYSCALE)
 shrunk = cv2.resize(img, None, fx=0.3200, fy=0.3200, interpolation=cv2.INTER_AREA)

@@ -88,7 +88,8 @@ def clusters(P, link=0.04, min_size=60):
 
 
 for name, truth in TRUTH.items():
-    S = Session(f"/home/myeongcheol/nav_data/{name}")
+    S = Session(os.path.join(
+        os.environ.get("NAV_DATA", os.path.expanduser("~/nav_data")), name))
     rows = [r for r in S.posed_images()
             if r.get("depth") is not None and r["pose"].get("tracking") == "normal"]
     P = yellow_points(S, rows)

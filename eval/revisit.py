@@ -14,7 +14,7 @@ import os, sys
 import numpy as np
 import cv2
 
-sys.path.insert(0, "/home/myeongcheol/uv_workspace/nav-data-recorder/tools")
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "tools"))
 from read_session import Session
 
 orb = cv2.ORB_create(nfeatures=4000)
@@ -88,8 +88,9 @@ def run(path, lens_file="frames_wide.jsonl", control_path=None, near=2, far_min=
 
 
 if __name__ == "__main__":
-    tgt = "/home/myeongcheol/nav_data/20260820-211848-d06152"
-    ctrl = "/home/myeongcheol/nav_data/20260809-074458-cb4586"
+    nav = os.environ.get("NAV_DATA", os.path.expanduser("~/nav_data"))
+    tgt = os.path.join(nav, "20260820-211848-d06152")
+    ctrl = os.path.join(nav, "20260809-074458-cb4586")
     for lens in ("frames_wide.jsonl", "frames.jsonl"):
         r = run(tgt, lens, control_path=ctrl)
         if r is None:
