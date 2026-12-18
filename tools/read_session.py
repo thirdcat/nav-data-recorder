@@ -96,16 +96,27 @@ class Session:
         path = os.path.join(self.path, f"{name}.jsonl")
         if not os.path.exists(path):
             return
+        torn = None
         with open(path) as f:
-            for line in f:
+            for number, line in enumerate(f, 1):
                 line = line.strip()
                 if not line:
                     continue
                 try:
-                    yield json.loads(line)
+                    row = json.loads(line)
                 except json.JSONDecodeError:
                     # Only ever expected on the last line of a torn file.
+                    torn = number
                     continue
+                if torn is not None:
+                    # A row after it means the damage is mid-file, which a
+                    # killed writer cannot produce. Dropping it silently would
+                    # lose that frame from every join downstream.
+                    print(f"warning: {path}:{torn} is not valid JSON and is "
+                          f"not the last line — the row is dropped",
+                          file=sys.stderr)
+                    torn = None
+                yield row
 
     def locations(self) -> list[dict[str, Any]]:
         return list(self.stream("location"))

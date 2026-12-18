@@ -679,10 +679,20 @@ def export_rig(session_dir: str, out_dir: str, *, poses: str,
     measured = None
     supplied_offsets: list[float] = []
     if derived_poses:
-        data = np.load(derived_poses)
-        measured = {int(f): T for f, T in zip(data["frame"], data["estimate"])}
+        # The same ownership check the source trajectory gets, against the
+        # derived lens's own clock. Both lenses number their frames from zero,
+        # so without it the *source* lens's file is accepted here and every
+        # frame number matches.
+        derived_time = {int(r["frame"]): float(r["t"])
+                        for r in session.stream(streams[derived_lens])}
+        d_frames, _, d_mats, d_worst, d_broken = load_trajectory(
+            derived_poses, "estimate", derived_time, allow_broken=allow_broken)
+        measured = {int(f): T for f, T in zip(d_frames, d_mats)}
         print(f"  derived lens posed from {derived_poses}: "
-              f"{len(measured)} frames supplied, rig derivation bypassed")
+              f"{len(measured)} frames supplied, timestamps agree to "
+              f"{d_worst * 1000:.3f} ms, rig derivation bypassed"
+              + (f"; BROKEN FROM {d_broken}, exported anyway"
+                 if d_broken >= 0 else ""))
 
     derived_rows, no_bracket = [], 0
     if arms in ("both", "derived"):
@@ -1201,6 +1211,15 @@ def write_depth_mask(path: str, conf: np.ndarray | None, size: tuple[int, int],
     rather than weights, so the ARKit levels are collapsed here rather than
     somewhere the collapse is invisible. Continuous weighting needs a patch to
     the regulariser, not a different file.
+
+    **It stays a JPEG, and the JPEG's ringing is harmless only because of
+    `write_depth`.** The loader globs `depth_normals_mask/*.jpg`, so a lossless
+    PNG would not be read at all and nothing would say so. Compression does
+    pull some 255s near an edge down to 250-254, which the loader's
+    `1 - mask/255 > 0` then calls valid — but `write_depth` has already zeroed
+    the depth at exactly those pixels from the same confidence, and zero depth
+    is outside the loss. A caller that writes this mask without that depth
+    loses the guarantee.
     """
     w, h = size
     if conf is None:
