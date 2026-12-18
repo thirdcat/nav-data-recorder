@@ -1,0 +1,9 @@
+# What the self-tests in tools/ need. read_session.py itself runs on the
+# standard library alone; numpy is the only requirement of the geometry tools,
+# Pillow of the 3DGS exporters, and OpenCV (headless — eval/ wants the same
+# build) of the rectification and ultra-wide fitting tools.
+numpy
+pillow
+opencv-python-headless
+# fit_uw_distortion.py and fit_uw_board.py only.
+scipy
