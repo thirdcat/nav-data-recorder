@@ -2593,6 +2593,15 @@ splitting is not a result — this page refuted a four-point correlation with a
 two-session controlled pair earlier the same day and should hold itself to that.
 `--imu` stays opt-in.
 
+**2026-12-18: that table was measured with the acceleration term pointing the
+wrong way.** `IMUStream.relative_motion` used `userAcceleration` unnegated, and
+CoreMotion reports the reaction — the sign `eval/accel_scale_check.py` already
+negates, and the one whose fit against ARKit sits at 0.897-1.006 above. The
+term is now negated and `test_depth_odometry.py` holds it to a known push. The
+two rows have not been re-run. At 30 Hz the term is half a millimetre either
+way, so the wash probably stands; at 5 Hz it is centimetres, and nothing
+measured with `--imu` at that rate should be read as a verdict on the IMU.
+
 That it changes little was predictable and worth stating in advance next time.
 The acceleration term contributes `½·a·Δt²`, and at 30 Hz that is **half a
 millimetre** for a full 1 m/s² — it cannot move a prediction much. What the

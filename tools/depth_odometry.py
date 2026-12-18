@@ -2151,8 +2151,8 @@ class IMUStream:
 
     CoreMotion already provides fused attitudes, so the quaternion at each
     endpoint is used directly for relative rotation. User acceleration is
-    averaged only over the interval and converted from G/device axes to
-    m/s^2/depth axes. A missing or stale endpoint join makes the whole motion
+    averaged only over the interval, negated into a coordinate acceleration and
+    converted from G/device axes to m/s^2/depth axes. A missing or stale endpoint join makes the whole motion
     unavailable, allowing the tracker to keep its constant-velocity fallback.
     """
 
@@ -2227,8 +2227,8 @@ class IMUStream:
         R_rel_cam = R_CAM_FROM_DEV @ R_rel_dev @ R_CAM_FROM_DEV.T
         R_rel_depth = ARKIT_TO_DEPTH.T @ R_rel_cam @ ARKIT_TO_DEPTH
 
-        interval = [row for row in self.samples
-                    if t0 <= row["t"] <= t1]
+        interval = self.samples[int(np.searchsorted(self.times, t0, "left")):
+                                int(np.searchsorted(self.times, t1, "right"))]
         acceleration = None
         if interval:
             try:
@@ -2237,7 +2237,13 @@ class IMUStream:
             except (KeyError, TypeError, ValueError):
                 values = np.empty((0, 3))
             if len(values) and np.all(np.isfinite(values)):
-                a_cam = (R_CAM_FROM_DEV @ values.mean(axis=0)
+                # `userAcceleration` carries the accelerometer's sign: it is
+                # the reaction, the negative of the coordinate acceleration.
+                # `eval/accel_scale_check.py` negates it for the same reason and
+                # fits 0.897-1.006 against ARKit's trajectories with that sign
+                # (docs/POSE.md); unnegated, the prediction below steps the
+                # wrong way.
+                a_cam = (R_CAM_FROM_DEV @ -values.mean(axis=0)
                          * IMU_ACCELERATION_MPS2)
                 acceleration = ARKIT_TO_DEPTH.T @ a_cam
         return {"rotation": R_rel_depth, "acceleration": acceleration}
@@ -2496,14 +2502,21 @@ def main(argv):
         colour_height = int(frame_rows[0]["height"])
         intrinsics_source = "frames.jsonl"
     else:
-        # Video sessions have no frames.jsonl. Recover only the colour width
-        # from the quoted principal point, rounded to the capture formats'
-        # 16-pixel granularity; preserve the depth aspect ratio for height.
-        first_pose = poses[entries[0]["frame"]]
-        colour_width = max(16, int(round((2.0 * first_pose["cx"]) / 16.0) * 16))
-        colour_height = max(1, int(round(
-            colour_width * depth_height / max(depth_width, 1))))
-        intrinsics_source = "video fallback from 2*cx rounded to 16"
+        # Video sessions have no frames.jsonl; the manifest carries the encoded
+        # size. It is never recovered from 2*cx — the principal point is a real
+        # optical quantity that sits several pixels off centre
+        # (docs/DATA_FORMAT.md), and rounding it to a format width scales every
+        # depth intrinsic by the error.
+        video = session.manifest.get("video") or {}
+        if not (video.get("width") and video.get("height")):
+            raise SystemExit(
+                f"{session.path} has neither frames.jsonl nor a video size in "
+                f"its manifest, so the colour resolution the pose intrinsics "
+                f"refer to is unknown; refusing to guess it from the principal "
+                f"point")
+        colour_width = int(video["width"])
+        colour_height = int(video["height"])
+        intrinsics_source = "manifest video size"
     sx = depth_width / float(colour_width)
     sy = depth_height / float(colour_height)
     print(f"  depth intrinsics: {intrinsics_source}, colour "

@@ -18,8 +18,9 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from depth_odometry import (LocalMap, Tracker, frame_points,  # noqa: E402
-                            icp)
+from depth_odometry import (ARKIT_TO_DEPTH, IMU_ACCELERATION_MPS2,  # noqa: E402
+                            IMUStream, LocalMap, R_CAM_FROM_DEV, Tracker,
+                            frame_points, icp)
 
 W, H = 256, 192
 FX = FY = 210.0
@@ -378,10 +379,43 @@ def fusion_case(name, path):
     return ok
 
 
+def imu_acceleration_case() -> bool:
+    """`IMUStream` has to hand the tracker the acceleration the camera has.
+
+    A device held at a fixed, deliberately lopsided attitude is pushed along a
+    known world acceleration. CoreMotion would report the *reaction* in device
+    axes and in G. The tracker adds `0.5 * a * dt^2` in the previous depth
+    frame, so what comes back must be the world acceleration rotated into that
+    frame by the stream's own absolute attitude — same sign, same size. An
+    unnegated stream passes every magnitude check and fails this one.
+    """
+    c, s = math.cos(0.3), math.sin(0.3)
+    q = (0.2 * s, -0.5 * s, 0.84 * s, c)
+    n = math.sqrt(sum(v * v for v in q))
+    q = tuple(v / n for v in q)
+    a_world = np.array([1.3, -0.4, 0.7])
+    probe = IMUStream([{"t": 0.0, "qx": q[0], "qy": q[1], "qz": q[2], "qw": q[3]}])
+    R_world_from_depth = probe.absolute_rotation(0.0)
+    # world-from-device, recovered from the stream rather than rebuilt here.
+    R_world_from_device = R_world_from_depth @ ARKIT_TO_DEPTH.T @ R_CAM_FROM_DEV
+    user = -(R_world_from_device.T @ a_world) / IMU_ACCELERATION_MPS2
+    rows = [{"t": 0.01 * i, "qx": q[0], "qy": q[1], "qz": q[2], "qw": q[3],
+             "ax": float(user[0]), "ay": float(user[1]), "az": float(user[2])}
+            for i in range(40)]
+    motion = IMUStream(rows).relative_motion(0.1, 0.3)
+    expected = R_world_from_depth.T @ a_world
+    error = float(np.linalg.norm(motion["acceleration"] - expected))
+    ok = error < 1e-9
+    print(f"  {'IMU acceleration sign and frame':32} "
+          f"error {error:.1e} m/s^2   {'PASS' if ok else 'FAIL'}")
+    return ok
+
+
 def main() -> int:
     print("recovering known motion from rendered room depth")
     o = np.zeros(3)
     results = [
+        imu_acceleration_case(),
         case("forward 20 cm", o, rot(0), np.array([0, 0, 0.2]), rot(0)),
         case("sideways 15 cm", o, rot(0), np.array([0.15, 0, 0]), rot(0)),
         case("yaw 5 deg", o, rot(0), o, rot(math.radians(5))),
